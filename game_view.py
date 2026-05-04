@@ -148,7 +148,7 @@ class GameView(arcade.View):
             trees += (arcade.check_for_collision_with_list(enemy.hull, self.trees, 1))  # Проверка коллизия ботов и деревьев
 
         trees += (arcade.check_for_collision_with_list(self.player.hull, self.trees, 1))  # Проверка коллизия игрока и деревьев
-
+        print('начало деревьев')
         for tree in trees:
             x, y = tree.position
             for _ in range(3):
@@ -159,13 +159,13 @@ class GameView(arcade.View):
                     SCALE, tx, ty, randint(1, 360)))  # Спавн 3 веток рядом с разрушеным деревом
             self.trees.remove(tree)  # Удаление дерева
             self.ai_walls.remove(tree)
-
+        print('конец деревьев')
         colliding = self.enemy_to_player_colis.update()  # Обновление коллизии игрока и ботов
         colliding += self.collision.update()  # Обновление коллизии игрока и стен
 
         if len(colliding):
             self.player.hull.speed = 0  # Остоновка игрока при столкновениях
-
+        print('Обновление врагов')
         # Все проверки связаные с пулями
 
         self.bullets.update(delta_time)
@@ -203,12 +203,14 @@ class GameView(arcade.View):
 
             if any((broken, enemies_hulls and bullet.player, static)):
                 self.bullets.remove(bullet)
+        print('пули ОК')
 
         for emitter in self.emitters:
             emitter.update()
         for emitter in self.emitters:
             if emitter.can_reap():
                 self.emitters.remove(emitter)
+        print('конец')
 
     # Отрисовка перезарядки и здоровья
     def draw_reloding_lives(self):
