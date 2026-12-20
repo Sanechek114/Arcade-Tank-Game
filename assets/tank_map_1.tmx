@@ -310,7 +310,7 @@
   <object id="113" gid="136" x="423.993" y="694.084" width="28" height="28" rotation="345.36"/>
   <object id="114" gid="136" x="368.407" y="686.082" width="28" height="28" rotation="17.6956"/>
   <object id="115" gid="136" x="454.967" y="692.885" width="28" height="28" rotation="4.39871"/>
-  <object id="116" gid="136" x="224.117" y="726.581" width="28" height="28" rotation="353.098"/>
+  <object id="116" gid="136" x="225.45" y="717.914" width="28" height="28" rotation="353.098"/>
   <object id="117" gid="136" x="73.2832" y="677.456" width="28" height="28" rotation="25.9693"/>
   <object id="118" gid="136" x="193.365" y="685.147" width="28" height="28" rotation="7.15694"/>
   <object id="119" gid="136" x="1230.33" y="665.333" width="28" height="28"/>
@@ -358,7 +358,7 @@
   <object id="152" gid="154" x="78.2962" y="509.012" width="36" height="36" rotation="349.369"/>
   <object id="153" gid="154" x="92.6667" y="466.667" width="36" height="36"/>
   <object id="154" gid="154" x="129.917" y="512.924" width="36" height="36" rotation="352.272"/>
-  <object id="155" gid="154" x="221.486" y="654.398" width="36" height="36" rotation="14.1221"/>
+  <object id="155" gid="154" x="224.153" y="671.731" width="36" height="36" rotation="14.1221"/>
   <object id="281" gid="150" x="1241.33" y="772" width="64" height="64"/>
   <object id="282" gid="150" x="645.333" y="770.667" width="64" height="64"/>
   <object id="283" gid="150" x="564" y="825.333" width="64" height="64"/>

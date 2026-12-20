@@ -5,9 +5,9 @@ SCREEN_HEIGHT = 1080
 DEAD_ZONE_W = int(SCREEN_WIDTH * 0.35)
 DEAD_ZONE_H = int(SCREEN_HEIGHT * 0.45)
 SCALE = int(SCREEN_HEIGHT / 540)
-MAX_SPEED = 125 * SCALE
-ACCELERATION = 50 * SCALE
-BRAKINGFORCE = 50 * SCALE
+MAX_SPEED = 75 * SCALE
+ACCELERATION = 100 * SCALE
+BRAKINGFORCE = 75 * SCALE
 TURRETROTATIONSPEED = 100
 HULLROTATIONSPEED = 90
 CAMERA_LERP = 1
@@ -22,7 +22,7 @@ PLAYER_COORDS = [
     (2, 3),
     (2, 11),
     (3, 4),
-    (8, 2)
+    (19.5, 13)
     ]
 # Координаты спавна и тип врагов на разных картах
 # 1, 2 - координаты. 3 - тип врага от 1 до 4(4 - БОСС).
@@ -51,6 +51,6 @@ ENEMY_COORDS_TYPE = [
     [
         (11, 7, 4),
         (5, 4, 2),
-        (14, 7, 2)
+        (14, 6, 2)
         ]
 ]

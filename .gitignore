@@ -1,0 +1,5 @@
+/progress.txt
+/selection.txt
+/records.txt
+__pycache__/
+*.py[cod]

@@ -3,8 +3,8 @@ from config import (SCALE, SCREEN_WIDTH, SCREEN_HEIGHT, LIVES,
                     MAX_SPEED,
                     HULLROTATIONSPEED, TURRETROTATIONSPEED, RELOUDTIME)
 import math
-from bullet_class import Bullet
-from particles import make_smoke_puff
+from entities.bullet_class import Bullet
+from entities.particles import make_smoke_puff
 
 
 # Класс корпуса
@@ -13,6 +13,7 @@ class Tank_hull(arcade.Sprite):
         super().__init__(path, center_x=x, center_y=y, scale=SCALE, angle=180)
         self.max_speed = max_speed
         self.speed = 0
+        self.collid = False
 
     def update(self, delta_time, control):
         forward, backward, right, left = control
@@ -32,10 +33,14 @@ class Tank_hull(arcade.Sprite):
         if not right and left:
             self.angle = self.angle - HULLROTATIONSPEED * delta_time
 
-        self.change_x = self.speed * math.sin(
-            math.radians(self.angle + 180)) * delta_time
-        self.change_y = self.speed * math.cos(
-            math.radians(self.angle + 180)) * delta_time
+        if not self.collid:
+            self.change_x = self.speed * math.sin(
+                math.radians(self.angle + 180)) * delta_time
+            self.change_y = self.speed * math.cos(
+                math.radians(self.angle + 180)) * delta_time
+        else:
+            self.change_x, self.change_y = 0, 0
+            self.speed = -self.speed * 0.5
 
 
 # Класс Пушки
