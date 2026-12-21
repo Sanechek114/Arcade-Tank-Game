@@ -1,6 +1,4 @@
 import math
-from random import uniform
-
 import arcade
 
 from config import (SCALE, ENEMY_VIEW, MAX_SPEED, BULLET_SPEED,
@@ -17,18 +15,19 @@ HULL_TURN_RATE = HULLROTATIONSPEED
 FIRE_CONE = 8
 BARREL_OFFSET = 11 * SCALE
 MUZZLE_OFFSET = 10 * SCALE
-BOSS_MOUNT_OFFSET = 16 * SCALE
+BOSS_MOUNT_OFFSET = 16 * SCALE   # разнос пушек босса вдоль корпуса
 LOS_RESOLUTION = 4
 LOS_HALF_WIDTH = 10 * SCALE
 MAX_LEAD_TIME = 1.0
 
 # --- объезд препятствий ---
 LOOK_AHEAD = 60 * SCALE          # длина «усиков»
-SAFE_GAP = 30 * SCALE            # минимальный зазор, чтобы курс считался годным
+SAFE_GAP = 30 * SCALE            # минимальный зазор для годного курса
+HULL_HALF_WIDTH = 18 * SCALE     # половина ширины корпуса для усиков
 PROBE_STEP = 6                   # шаг трассировки усика, px
 AVOID_OFFSETS = (0, -25, 25, -50, 50, -80, 80)
 AVOID_COMMIT = 0.8               # держим выбранную сторону, сек
-ESCAPE_TIME = 0.7                # задний ход при клине
+ESCAPE_TIME = 0.55               # задний ход при клине
 
 _SMOKE_TEXTURE = None
 
@@ -53,22 +52,24 @@ def mount_offset(angle_deg, forward=0.0, side=0.0):
     return forward * fx + side * sx, forward * fy + side * sy
 
 
-def barrel_position(px, py, angle_deg):
-    """Центр ствола: вынос вперёд от точки крепления."""
-    a = math.radians(angle_deg)
-    return px - BARREL_OFFSET * math.sin(a), py - BARREL_OFFSET * math.cos(a)
-
-
 def ray_free_distance(x, y, angle_deg, length, walls, step=PROBE_STEP):
-    """Сколько пикселей свободно вперёд по курсу (forward = (-sin, -cos))."""
+    """Свободная дистанция вперёд: три параллельных луча — центр и края корпуса."""
     a = math.radians(angle_deg)
     dx, dy = -math.sin(a), -math.cos(a)
-    d = step
-    while d <= length:
-        if arcade.get_sprites_at_point((x + dx * d, y + dy * d), walls):
-            return d - step
-        d += step
-    return length
+    pa = math.radians(angle_deg + 90)
+    ox = -math.sin(pa) * HULL_HALF_WIDTH
+    oy = -math.cos(pa) * HULL_HALF_WIDTH
+
+    free = length
+    for sx, sy in ((0.0, 0.0), (ox, oy), (-ox, -oy)):
+        d = step
+        while d <= length:
+            if arcade.get_sprites_at_point(
+                    (x + sx + dx * d, y + sy + dy * d), walls):
+                free = min(free, d - step)
+                break
+            d += step
+    return free
 
 
 def has_line_of_sight(observer, target, walls, max_distance,
@@ -113,7 +114,6 @@ def _kill(unit, enemies, enemies_hulls, explosions):
 
 
 def purge_dead(enemies, enemies_hulls):
-    """Вызывать один раз за кадр, ПОСЛЕ обновления всех врагов."""
     for unit in [u for u in enemies if getattr(u, "dead", False)]:
         if unit.hull in enemies_hulls:
             enemies_hulls.remove(unit.hull)
@@ -124,20 +124,19 @@ def purge_dead(enemies, enemies_hulls):
 class Enemy_hull(arcade.Sprite):
     def __init__(self, path, x, y, player, lives):
         super().__init__(path, scale=SCALE, center_x=x, center_y=y)
-        self.angle = uniform(0.0, 360.0)     # случайное направление при спавне
         self.player = player
-        self.speed = MAX_SPEED / 3
+        self.speed = MAX_SPEED / 2
         self.speed_x = self.speed_y = 0.0
         self.on_point = True
         self.player_point = self.position
-        self.target_angle = self.angle       # стоим — держим свой курс
+        self.target_angle = self.angle
         self.lives = lives
         self.dead = False
         self.timer = 0.0
         self.stuck = 0.0
         self.escape = 0.0
-        self.escape_side = 1 if uniform(0.0, 1.0) < 0.5 else -1
-        self.avoid_off = 0
+        self.escape_side = 1
+        self.avoid_off = 0.0
         self.avoid_timer = 0.0
 
     # --- цель ---
@@ -154,20 +153,15 @@ class Enemy_hull(arcade.Sprite):
                 self.player_point = self.position
 
         Px, Py = self.player_point
-        distance = arcade.math.get_distance(Hx, Hy, Px, Py)
-        self.on_point = distance < radius
-        # atan2(0, 0) = 0 — без этой проверки все боты доворачивались на 0°
-        if distance > 0.001:
-            self.target_angle = math.degrees(math.atan2(Hx - Px, Hy - Py))
-        else:
-            self.target_angle = self.angle
+        self.target_angle = math.degrees(math.atan2(Hx - Px, Hy - Py))
+        self.on_point = arcade.math.get_distance(Hx, Hy, Px, Py) < radius
 
     # --- объезд ---
     def _probe(self, walls):
         Hx, Hy = self.position
         free = {0: ray_free_distance(Hx, Hy, self.angle, LOOK_AHEAD, walls)}
         if free[0] >= LOOK_AHEAD:
-            return free                      # чистый путь — веер не считаем
+            return free                      # чисто — веер не считаем
         for off in AVOID_OFFSETS[1:]:
             free[off] = ray_free_distance(Hx, Hy, self.angle + off,
                                           LOOK_AHEAD, walls)
@@ -176,11 +170,12 @@ class Enemy_hull(arcade.Sprite):
     def _choose_heading(self, free, delta_time):
         self.avoid_timer = max(self.avoid_timer - delta_time, 0.0)
 
-        if free[0] >= LOOK_AHEAD:
+        if free.get(0, 0.0) >= LOOK_AHEAD:
             if self.avoid_timer <= 0:
-                self.avoid_off = 0
+                self.avoid_off = 0.0
                 return self.target_angle
-            return self.angle + self.avoid_off * 0.5   # доезжаем угол, не мечемся
+            # доезжаем мимо угла, не дёргаемся обратно к цели
+            return self.angle + self.avoid_off * 0.5
 
         best = None
         for off in AVOID_OFFSETS:
@@ -188,8 +183,11 @@ class Enemy_hull(arcade.Sprite):
                 continue
             heading = self.angle + off
             cost = abs(angle_diff(self.target_angle, heading)) + abs(off) * 0.35
-            if off == self.avoid_off and self.avoid_timer > 0:
-                cost -= 30.0                 # гистерезис: держим сторону
+            if self.avoid_timer > 0:
+                if off == self.avoid_off:
+                    cost -= 30.0             # держим выбранную сторону
+                elif off != 0 and self.avoid_off * off < 0:
+                    cost += 30.0             # запрет метаться на другую сторону
             if best is None or cost < best[0]:
                 best = (cost, off, heading)
 
@@ -206,7 +204,6 @@ class Enemy_hull(arcade.Sprite):
         return -1 if left > right else 1
 
     def _try_move(self, dx, dy, walls):
-        """Осевое движение: при упоре откатываем ось → скольжение вдоль стены."""
         moved = False
         if dx:
             self.center_x += dx
@@ -224,21 +221,17 @@ class Enemy_hull(arcade.Sprite):
 
     def update(self, delta_time, player_in_sight, walls=None):
         self.next_point(player_in_sight, delta_time)
+        self.escape = max(self.escape - delta_time, 0.0)
 
         if self.escape > 0:                  # клин: назад с доворотом
-            self.escape -= delta_time
             self.angle += HULL_TURN_RATE * delta_time * self.escape_side
             a = math.radians(self.angle)
             self._try_move(self.speed * 0.6 * math.sin(a) * delta_time,
                            self.speed * 0.6 * math.cos(a) * delta_time, walls)
-            return
-
-        # стоим на месте и игрока не видим — курс не трогаем вообще
-        if self.on_point and not player_in_sight:
-            self.speed_x = self.speed_y = 0.0
-            self.avoid_timer = 0.0
-            self.avoid_off = 0
-            self.stuck = 0.0
+            if self.escape <= 0:
+                # сдали назад — жёстко уходим в свободную сторону, не в ту же точку
+                self.avoid_off = 90.0 * self.escape_side
+                self.avoid_timer = AVOID_COMMIT * 2
             return
 
         heading = self.target_angle
@@ -252,7 +245,7 @@ class Enemy_hull(arcade.Sprite):
             heading = chosen
         else:
             self.avoid_timer = 0.0
-            self.avoid_off = 0
+            self.avoid_off = 0.0
 
         turn = HULL_TURN_RATE * delta_time
         self.angle += max(-turn, min(turn, angle_diff(heading, self.angle)))
@@ -273,20 +266,19 @@ class Enemy_hull(arcade.Sprite):
         if arcade.math.get_distance(px, py, self.center_x, self.center_y) < \
                 self.speed * delta_time * 0.25:
             self.stuck += delta_time
-            if self.stuck > 0.5:
+            if self.stuck > 0.4:
                 self.stuck = 0.0
                 self.escape = ESCAPE_TIME
-                self.escape_side = -self.escape_side
+                free = self._probe(walls) if walls is not None else {}
+                self.escape_side = self._escape_side(free)
         else:
             self.stuck = 0.0
 
 
 class Enemy_turret(arcade.Sprite):
     def __init__(self, path, bullet_path, player, bullets,
-                 bullet_speed_coef, bullet_damage, emitters,
-                 x=0, y=0, angle=None):
+                 bullet_speed_coef, bullet_damage, emitters, x=0, y=0):
         super().__init__(path, scale=SCALE, center_x=x, center_y=y)
-        self.angle = uniform(0.0, 360.0) if angle is None else angle
         self.shoot_sound = arcade.load_sound("assets/sounds/shoot.wav")
         self.smoke_texture = smoke_texture()
         self.reloudtime = RELOUDTIME
@@ -300,7 +292,6 @@ class Enemy_turret(arcade.Sprite):
         self.fire = False
         self._prev_px, self._prev_py = player.position
         self.pvx = self.pvy = 0.0
-        self.position = barrel_position(x, y, self.angle)
 
     def update(self, delta_time, hull, player_in_sight, mount=(0.0, 0.0)):
         self.turret_update(delta_time, hull, player_in_sight, mount)
@@ -337,7 +328,9 @@ class Enemy_turret(arcade.Sprite):
         turn = TURRETROTATIONSPEED * delta_time
         self.angle += max(-turn, min(turn, diff))
 
-        self.position = barrel_position(Mx, My, self.angle)
+        a = math.radians(self.angle)
+        self.position = (Mx - BARREL_OFFSET * math.sin(a),
+                         My - BARREL_OFFSET * math.cos(a))
 
     def tank_shooting(self, delta_time):
         self.reloudtimer = max(self.reloudtimer - delta_time, 0.0)
@@ -375,8 +368,7 @@ class Enemy(arcade.SpriteList):
         self.hull = Enemy_hull(self.hull_path, x, y, player, enemy_lives)
         self.turret = Enemy_turret(
             self.turret_path, self.bullet_path,
-            player, bullets, bullet_speed, bullet_damage, emitters,
-            x=x, y=y, angle=self.hull.angle)
+            player, bullets, bullet_speed, bullet_damage, emitters, x=x, y=y)
         self.append(self.hull)
         self.append(self.turret)
 
@@ -399,7 +391,7 @@ class Boss(arcade.SpriteList):
         self.bullets = bullets
         self.dead = False
         self.player_in_sight = False
-        lives = 10
+        lives = 20
 
         bullet_speed1, bullet_damage1 = 1.5, 2
         bullet_speed2, bullet_damage2 = 1, 4
@@ -413,24 +405,15 @@ class Boss(arcade.SpriteList):
         self.hull = Enemy_hull(self.hull_path, x, y, player, lives)
         self.turret1 = Enemy_turret(
             self.turret_path1, self.bullet_path1,
-            player, bullets, bullet_speed1, bullet_damage1, emitters,
-            x=x, y=y, angle=self.hull.angle)
+            player, bullets, bullet_speed1, bullet_damage1, emitters, x=x, y=y)
         self.turret1.reloudtime = RELOUDTIME * 1.5
         self.turret2 = Enemy_turret(
             self.turret_path2, self.bullet_path2,
-            player, bullets, bullet_speed2, bullet_damage2, emitters,
-            x=x, y=y, angle=self.hull.angle)
-
-        m1 = mount_offset(self.hull.angle, forward=+BOSS_MOUNT_OFFSET)
-        m2 = mount_offset(self.hull.angle, forward=-BOSS_MOUNT_OFFSET)
-        self.turret1.position = barrel_position(x + m1[0], y + m1[1],
-                                                self.turret1.angle)
-        self.turret2.position = barrel_position(x + m2[0], y + m2[1],
-                                                self.turret2.angle)
+            player, bullets, bullet_speed2, bullet_damage2, emitters, x=x, y=y)
 
         self.append(self.hull)
-        self.append(self.turret1)
         self.append(self.turret2)
+        self.append(self.turret1)
 
     def update(self, delta_time, enemies, enemies_hulls, explosions, walls):
         if self.dead:
